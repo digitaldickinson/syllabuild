@@ -2362,7 +2362,7 @@
                                     <ul class="checklist" style="margin-top: var(--space-4);">
                                         <li>
                                             <label><input type="checkbox" name="week-${weekNumber}-external-factor" onchange="this.closest('li').querySelector('textarea').classList.toggle('hidden', !this.checked)" ${data[`week-${weekNumber}-external-factor`] ? 'checked' : ''}> External Factor</label>
-                                            <textarea name="week-${weekNumber}-external-factor-notes" class="week-card-textarea ${!data[`week-${weekNumber}-external-factor`] ? 'hidden' : ''}" placeholder="e.g., Bank Holiday, Reading Week...">${data[`week-${weekNumber}-external-factor-notes`] || ''}</textarea>
+                                            <textarea name="week-${weekNumber}-external-factor-notes" class="week-card-textarea ${!data[`week-${weekNumber}-external-factor`] ? 'hidden' : ''}" placeholder="e.g., Bank Holiday, Reading Week...">${escapeHtml(data[`week-${weekNumber}-external-factor-notes`] || '')}</textarea>
                                         </li>
                                     </ul>
                                 </div>
@@ -2790,10 +2790,11 @@
             const wordExporter = {
                 generate() {
                     const data = state.getFormData();
-                    const unitTitle = data.unitTitle || 'Unit Syllabus';
-                    const unitMeta = `A ${data.creditSize || '0'} credit unit at Level ${data.academicLevel || '0'}`;
-                    const moduleLeader = data.moduleLeader ? `Module Leader: ${data.moduleLeader}` : '';
-                    const moduleDescription = data.moduleDescription || '';
+                    // Escaped once here - these are only ever interpolated into the HTML below.
+                    const unitTitle = escapeHtml(data.unitTitle || 'Unit Syllabus');
+                    const unitMeta = escapeHtml(`A ${data.creditSize || '0'} credit unit at Level ${data.academicLevel || '0'}`);
+                    const moduleLeader = data.moduleLeader ? `Module Leader: ${escapeHtml(data.moduleLeader)}` : '';
+                    const moduleDescription = escapeHtml(data.moduleDescription || '');
                     const readingListUrl = (data.readingListUrl || '').trim();
                     const readingListHtml = SAFE_LINK_SCHEME.test(readingListUrl)
                         ? `<p><strong>Reading List:</strong> <a href="${escapeHtml(readingListUrl)}">${escapeHtml(readingListUrl)}</a></p>`
