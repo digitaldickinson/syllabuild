@@ -1747,6 +1747,22 @@
                 return RIPIAG_ACTIVITY_VALUES.includes(value) ? value : 'none';
             }
 
+            // Reads the live week cards. Shared by the coverage panel and the Word export
+            // so the two can't disagree. weeksByActivity maps each activity value (except
+            // 'none') to the week numbers it is planned in, in week order.
+            function getRipiagCoverage(teachingWeeks) {
+                const weeksByActivity = {};
+                RIPIAG_ACTIVITY_VALUES.slice(1).forEach((value) => { weeksByActivity[value] = []; });
+                const plannedWeeks = [];
+                for (let i = 1; i <= teachingWeeks; i++) {
+                    const activity = normaliseRipiagActivity(document.getElementById(`week-${i}-ripiag-activity`)?.value);
+                    if (activity === 'none') continue;
+                    weeksByActivity[activity].push(i);
+                    plannedWeeks.push(i);
+                }
+                return { weeksByActivity, plannedWeeks };
+            }
+
             // --- Export Drift Tracking Helpers ---
             // A week's "changed since export" state is derived from state.meta.weekMeta,
             // never stored as its own flag, so it can't drift out of sync with the timestamps.
@@ -2767,6 +2783,13 @@
                         html += reading;
                     }
 
+                    // Student-facing milestone. The RIPIAG activity and its evidence note are
+                    // staff-only and deliberately never added here.
+                    const milestone = (document.getElementById(`week-${weekNumber}-milestone`)?.value || '').trim();
+                    if (milestone) {
+                        html += `<h5>By the end of this week</h5>\n<p>${escapeHtml(milestone)}</p>\n`;
+                    }
+
                     return html;
                 }
             };
@@ -2847,12 +2870,25 @@
 
                     const complianceLines = [];
                     if (data.deltaCompliance) complianceLines.push('DELTA (Digital Education) policy reviewed for this unit.');
-                    if (data.ripiagCompliance) complianceLines.push('RIPIAG (Racially Inclusive Practice in Assessment Guidance) reviewed for this unit.');
+                    const teachingWeeks = parseInt(data.teachingWeeks, 10) || 0;
+
+                    // RIPIAG: per-week activities win. Older saves only have the unit-level
+                    // ripiagCompliance flag, so fall back to the old "reviewed" line for those.
+                    const ripiagCoverage = getRipiagCoverage(teachingWeeks);
+                    if (ripiagCoverage.plannedWeeks.length) {
+                        const plannedCount = ripiagCoverage.plannedWeeks.length;
+                        const typesUsed = RIPIAG_ACTIVITIES
+                            .filter(([value]) => value !== 'none' && ripiagCoverage.weeksByActivity[value].length)
+                            .map(([, , shortLabel]) => shortLabel)
+                            .join(', ');
+                        complianceLines.push(`RIPIAG (Racially Inclusive Practice in Assessment Guidance): assessment-literacy activities planned in ${plannedCount} of ${teachingWeeks} week${teachingWeeks === 1 ? '' : 's'} (${typesUsed}).`);
+                    } else if (data.ripiagCompliance) {
+                        complianceLines.push('RIPIAG (Racially Inclusive Practice in Assessment Guidance) reviewed for this unit.');
+                    }
                     const complianceHtml = complianceLines.length
                         ? `<h3>Policy Compliance</h3><ul>${complianceLines.map(line => `<li>${line}</li>`).join('')}</ul><br/>`
                         : '';
 
-                    const teachingWeeks = parseInt(data.teachingWeeks, 10) || 0;
                     const effectiveStartDate = data.dateSource === 'mmu' ? ACADEMIC_CALENDAR[data.mmuTerm]?.date : data.startDate;
                     const weeklyOverviewHtml = buildWeeklyOverviewTable(teachingWeeks, effectiveStartDate);
 
@@ -2903,8 +2939,9 @@
 
                     const wilSection = buildEvidenceSection(teachingWeeks, 'wil-note', 'Work Informed Learning (WIL)');
                     const esdSection = buildEvidenceSection(teachingWeeks, 'esd-note', 'Education for Sustainable Development (ESD)');
-                    const evidenceHtml = (wilSection || esdSection)
-                        ? `<br/><h3>Pedagogical Evidence</h3>${wilSection}${esdSection}`
+                    const ripiagSection = buildEvidenceSection(teachingWeeks, 'ripiag-note', 'Racially Inclusive Practice in Assessment (RIPIAG)');
+                    const evidenceHtml = (wilSection || esdSection || ripiagSection)
+                        ? `<br/><h3>Pedagogical Evidence</h3>${wilSection}${esdSection}${ripiagSection}`
                         : '';
                     contentHtml += evidenceHtml;
 
