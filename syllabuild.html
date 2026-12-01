@@ -263,6 +263,61 @@
             color: var(--text-muted);
         }
 
+        .ripiag-coverage {
+            margin-top: var(--space-3);
+            padding: var(--space-3);
+            border: 1px solid var(--border-color);
+            border-radius: var(--radius-sm);
+            background: var(--panel-tint);
+            font-size: var(--font-sm);
+            color: var(--text-color);
+        }
+
+        .ripiag-coverage-heading {
+            margin: 0 0 var(--space-2);
+            font-weight: 600;
+            color: var(--primary-color);
+        }
+
+        .ripiag-coverage-list,
+        .ripiag-flag-list {
+            list-style: none;
+            margin: 0;
+            padding: 0;
+        }
+
+        .ripiag-coverage-list li {
+            padding: 2px 0;
+        }
+
+        .ripiag-coverage-list .ripiag-not-planned {
+            color: var(--text-muted);
+            font-style: italic;
+        }
+
+        .ripiag-flag-list {
+            margin-top: var(--space-3);
+        }
+
+        /* Amber matches the app's existing "needs attention" marker colour. */
+        .ripiag-flag-list li {
+            margin-top: var(--space-1);
+            padding: var(--space-1) var(--space-2);
+            border-left: 3px solid #f59e0b;
+        }
+
+        .ripiag-flag-list li.ripiag-flag-info {
+            border-left-color: var(--border-color);
+            color: var(--text-muted);
+        }
+
+        .ripiag-flag-list li.ripiag-flag-none {
+            border-left: none;
+            padding-left: 0;
+            color: var(--text-muted);
+            font-style: italic;
+        }
+
         .checkbox-group-label {
             display: flex;
             align-items: center;
@@ -1400,7 +1455,15 @@
             <fieldset>
                 <legend>Compliance (Optional)</legend>
                 <label class="checkbox-group-label"><input type="checkbox" name="deltaCompliance"> DELTA (Digital Education) reviewed</label>
-                <label class="checkbox-group-label"><input type="checkbox" name="ripiagCompliance"> RIPIAG (Racially Inclusive Practice in Assessment Guidance) reviewed</label>
+                <!-- Legacy unit-level RIPIAG flag from older saves. Kept (hidden) so it still
+                     round-trips through Save/Load and the Word export can fall back to it. -->
+                <input type="hidden" name="ripiagCompliance" value="">
+                <div class="ripiag-coverage" id="ripiag-coverage">
+                    <p class="ripiag-coverage-heading">RIPIAG assessment literacy</p>
+                    <ul class="ripiag-coverage-list" id="ripiag-coverage-list"></ul>
+                    <ul class="ripiag-flag-list" id="ripiag-flag-list" aria-live="polite"></ul>
+                    <p class="staff-notes-caption">Calculated from the activity and milestone on each week card. Shows what is planned, not how it went.</p>
+                </div>
             </fieldset>
             <fieldset>
                 <legend>Contact Hours (per week)</legend>
@@ -1848,6 +1911,9 @@
                 setFormData(data) {
                     // Clear all existing inputs
                     configForm.reset();
+                    // reset() doesn't clear a hidden input once its value has been set, so
+                    // clear the legacy flag explicitly or it would leak from the previous file.
+                    if (configForm.elements.ripiagCompliance) configForm.elements.ripiagCompliance.value = '';
 
                     for (const key in data) {
                         if (Object.prototype.hasOwnProperty.call(data, key)) {
@@ -2196,6 +2262,7 @@
                     }).length;
 
                     this.displayResults({ totalWeeks, preparedCount, unpublishedCount, atRiskCount, assessmentCount, staleCount });
+                    ripiagCoverageManager.update(totalWeeks);
                 },
                 displayResults({ totalWeeks, preparedCount, unpublishedCount, atRiskCount, assessmentCount, staleCount }) {
                     const setText = (id, text) => {
@@ -2214,6 +2281,102 @@
                     exportWordButton.title = staleCount > 0
                         ? `${staleCount} week${staleCount === 1 ? '' : 's'} changed since last export`
                         : '';
+                }
+            };
+
+            // --- RIPIAG Coverage Panel ---
+            // Read-only, worked out live from the week cards like the summary counters
+            // above. Records what is planned; it says nothing about effect on outcomes.
+            // Flags are warnings shown in the app only - they never block anything and
+            // are not included in the Word export.
+            const ripiagCoverageManager = {
+                // Activities that prepare students for a summative task before it happens.
+                PREPARATION_ACTIVITIES: ['criteria', 'exemplar', 'group-marking'],
+                lastFlagHtml: null,
+
+                getFlags(teachingWeeks, weeksByActivity) {
+                    const valueOf = (week, suffix) => (document.getElementById(`week-${week}-${suffix}`)?.value || '').trim();
+                    const activityIn = (week) => normaliseRipiagActivity(valueOf(week, 'ripiag-activity'));
+                    const weekRangeLabel = (from, to) => (from === to ? `Week ${from}` : `Weeks ${from}–${to}`);
+
+                    const flags = [];
+                    let hasSummative = false;
+
+                    for (let week = 1; week <= teachingWeeks; week++) {
+                        const assessmentType = valueOf(week, 'assessment-type');
+
+                        if (assessmentType === 'summative') {
+                            hasSummative = true;
+
+                            let prepared = false;
+                            for (let earlier = 1; earlier < week; earlier++) {
+                                if (this.PREPARATION_ACTIVITIES.includes(activityIn(earlier))) { prepared = true; break; }
+                            }
+                            if (!prepared) {
+                                flags.push({ text: `Week ${week} (Summative): no marking criteria, exemplar or group marking activity planned in an earlier week.` });
+                            }
+
+                            if (week === 1) {
+                                flags.push({ text: 'Week 1 (Summative): there are no earlier weeks for a student milestone.' });
+                            } else {
+                                const from = Math.max(1, week - 3);
+                                let hasMilestone = false;
+                                for (let earlier = from; earlier < week; earlier++) {
+                                    if (valueOf(earlier, 'milestone')) { hasMilestone = true; break; }
+                                }
+                                if (!hasMilestone) {
+                                    flags.push({ text: `Week ${week} (Summative): no student milestone set in ${weekRangeLabel(from, week - 1)}.` });
+                                }
+                            }
+                        }
+
+                        if (assessmentType === 'feedback-return') {
+                            const nextWeek = week + 1 <= teachingWeeks ? week + 1 : null;
+                            const fedForward = activityIn(week) === 'feed-forward' || (nextWeek && activityIn(nextWeek) === 'feed-forward');
+                            if (!fedForward) {
+                                flags.push({ text: nextWeek
+                                    ? `Week ${week} (Feedback Return): no feed-forward activity planned in this week or the next.`
+                                    : `Week ${week} (Feedback Return): no feed-forward activity planned in this week.` });
+                            }
+                        }
+                    }
+
+                    // Informational only, and only once there is something to prepare for.
+                    if (hasSummative && !weeksByActivity['group-marking'].length) {
+                        flags.push({ text: 'No group marking exercise is planned in this unit. The guidance recommends one.', info: true });
+                    }
+
+                    return flags;
+                },
+
+                update(teachingWeeks) {
+                    const listEl = document.getElementById('ripiag-coverage-list');
+                    const flagEl = document.getElementById('ripiag-flag-list');
+                    if (!listEl || !flagEl) return;
+
+                    const { weeksByActivity } = getRipiagCoverage(teachingWeeks);
+
+                    listEl.innerHTML = RIPIAG_ACTIVITIES
+                        .filter(([value]) => value !== 'none')
+                        .map(([value, label]) => {
+                            const weeks = weeksByActivity[value];
+                            const planned = weeks.length
+                                ? weeks.map((week) => `Wk ${week}`).join(', ')
+                                : '<span class="ripiag-not-planned">not planned</span>';
+                            return `<li>${escapeHtml(label)}: ${planned}</li>`;
+                        })
+                        .join('');
+
+                    const flags = this.getFlags(teachingWeeks, weeksByActivity);
+                    const flagHtml = flags.length
+                        ? flags.map(({ text, info }) => `<li${info ? ' class="ripiag-flag-info"' : ''}>${escapeHtml(text)}</li>`).join('')
+                        : '<li class="ripiag-flag-none">No flags.</li>';
+                    // Only touch the live region when the flags actually change, so screen
+                    // readers aren't re-announced the same list on every keystroke.
+                    if (this.lastFlagHtml !== flagHtml) {
+                        flagEl.innerHTML = flagHtml;
+                        this.lastFlagHtml = flagHtml;
+                    }
                 }
             };
 

@@ -27,7 +27,9 @@ Syllabuild bridges the gap between pedagogical software planning and rigid acade
 
 ### 3. Native Policy & Evidence Mapping
 * **Curriculum Checklists:** Explicit fields to track Work Informed Learning (**WIL**) and Education for Sustainable Development (**ESD**) indicators.
-* **Compliance Flags:** Dedicated tracking for institutional reviews (e.g., DELTA and RIPIAG frameworks).
+* **RIPIAG Week by Week:** Each week card records the assessment-literacy activity planned that week (marking criteria, exemplar discussion, group marking, key tips, support workshop or feed-forward) with an optional staff evidence note. A live coverage panel in Configure shows which weeks each activity is planned in and flags gaps, such as a Summative week with no earlier criteria, exemplar or group marking activity, or a Feedback Return with no feed-forward. It records what is planned, not its effect on outcomes. Older saves that only have the unit-level "RIPIAG reviewed" flag still export that line.
+* **Student Milestones:** An optional "By the end of this week, students should have…" line per week, included in the Moodle week HTML and the Word export. The RIPIAG activity and evidence note stay staff-only and never go into the Moodle week HTML.
+* **Compliance Flags:** Unit-level DELTA review tracking.
 * **Automated Appendix Generation:** Toggled framework checkmarks automatically build organized pedagogical evidence sections inside formal document exports.
 
 ### 4. Lightweight & Secure
