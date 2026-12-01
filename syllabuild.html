@@ -2382,9 +2382,23 @@
 
             // --- Workspace Manager ---
             const workspaceManager = {
-                generateWeeks(existingData = {}) {
-                    // Always get the absolute latest form data at the moment of generation
+                // loadedData is only passed when a file or crash-recovery draft is loaded
+                // (setFormData). Then every week-* value must come from that data, never
+                // from the cards currently on screen - otherwise fields populateWeeks doesn't
+                // re-set are lost, and the previous unit's values leak into the new one.
+                // Unit-level settings still come from the form, which setFormData has just
+                // filled from the same data. With no argument (e.g. teaching weeks changed),
+                // the cards on screen are the source, as before.
+                generateWeeks(loadedData = null) {
                     const data = state.getFormData();
+                    if (loadedData) {
+                        Object.keys(data).forEach((key) => {
+                            if (key.startsWith('week-')) delete data[key];
+                        });
+                        Object.keys(loadedData).forEach((key) => {
+                            if (key.startsWith('week-')) data[key] = loadedData[key];
+                        });
+                    }
                     const teachingWeeks = parseInt(data.teachingWeeks, 10) || 0;
                     const activeWeek = this.getActiveWeek();
 
@@ -2659,6 +2673,8 @@
                             externalFactorCheckbox.checked = !!data[`${weekPrefix}external-factor`];
                             externalFactorCheckbox.closest('li').querySelector('textarea').classList.toggle('hidden', !externalFactorCheckbox.checked);
                         }
+                        // The "custom" hours marker is otherwise only refreshed on typing
+                        this.updateHoursOverrideIndicator(i);
                     }
 
                     this.updateWeekProgressStates();
