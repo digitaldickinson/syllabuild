@@ -1728,6 +1728,25 @@
                 ['fri', 'Fri', 4]
             ];
 
+            // Per-week RIPIAG assessment-literacy activity: [value, option label, short label].
+            // The short label is used in the Word export coverage line. Order here is the
+            // order used everywhere (select options, coverage panel, export line).
+            const RIPIAG_ACTIVITIES = [
+                ['none', 'None', ''],
+                ['criteria', 'Marking criteria explained', 'criteria'],
+                ['exemplar', 'Exemplar discussion (adjacent bands)', 'exemplar'],
+                ['group-marking', 'Group marking exercise', 'group marking'],
+                ['key-tips', "Key tips / do's and don'ts", 'key tips'],
+                ['workshop', 'Assessment support workshop', 'support workshop'],
+                ['feed-forward', 'Feed-forward (cohort feedback linked to next task)', 'feed-forward']
+            ];
+            const RIPIAG_ACTIVITY_VALUES = RIPIAG_ACTIVITIES.map(([value]) => value);
+
+            // Unknown/missing values (e.g. saves from before this field existed) fall back to 'none'.
+            function normaliseRipiagActivity(value) {
+                return RIPIAG_ACTIVITY_VALUES.includes(value) ? value : 'none';
+            }
+
             // --- Export Drift Tracking Helpers ---
             // A week's "changed since export" state is derived from state.meta.weekMeta,
             // never stored as its own flag, so it can't drift out of sync with the timestamps.
@@ -1757,7 +1776,10 @@
                 const focus = sanitizeRichText(document.getElementById(`week-${weekNumber}-focus`)?.value);
                 if (!isRichTextEmpty(focus)) return true;
                 const reading = sanitizeRichText(document.getElementById(`week-${weekNumber}-reading`)?.value);
-                return !isRichTextEmpty(reading);
+                if (!isRichTextEmpty(reading)) return true;
+                // The milestone is student-facing and goes out in the week export, so it
+                // counts as content. The RIPIAG activity/note are staff-only, like WIL/ESD.
+                return !!(document.getElementById(`week-${weekNumber}-milestone`)?.value || '').trim();
             }
 
             // Single source of truth for "how many hours of each type happen this
@@ -2293,6 +2315,11 @@
                         ['feedback-return', 'Feedback Return']
                     ].map(([value, label]) => `<option value="${value}"${assessmentType === value ? ' selected' : ''}>${label}</option>`).join('');
 
+                    const ripiagActivity = normaliseRipiagActivity(data[`week-${weekNumber}-ripiag-activity`]);
+                    const ripiagOptions = RIPIAG_ACTIVITIES
+                        .map(([value, label]) => `<option value="${value}"${ripiagActivity === value ? ' selected' : ''}>${escapeHtml(label)}</option>`)
+                        .join('');
+
                     return `
                         <div class="week-card ${weekNumber === activeWeek ? 'active' : 'hidden'}" id="week-${weekNumber}-card">
                             <h4>${initialTitle}</h4>
@@ -2313,6 +2340,9 @@
                                         <div id="week-${weekNumber}-reading-mount"></div>
                                     </div>
                                     <input type="hidden" id="week-${weekNumber}-reading" name="week-${weekNumber}-reading" value="${escapeHtml(data[`week-${weekNumber}-reading`] || '')}">
+
+                                    <label for="week-${weekNumber}-milestone" style="margin-top: var(--space-4);">By the end of this week, students should have…</label>
+                                    <input type="text" id="week-${weekNumber}-milestone" name="week-${weekNumber}-milestone" value="${escapeHtml(data[`week-${weekNumber}-milestone`] || '')}" placeholder="e.g. drafted their introduction and checked it against the marking criteria">
                                 </div>
                                 <div class="week-meta">
                                     <h5>Completion</h5>
@@ -2349,6 +2379,10 @@
                                     <div class="hours-week-section" id="week-${weekNumber}-hours-section">${this.buildHoursWeekSectionHtml(weekNumber, data)}</div>
                                     <label for="week-${weekNumber}-assessment-type" style="margin-top: var(--space-4);">Assessment Point</label>
                                     <select id="week-${weekNumber}-assessment-type" name="week-${weekNumber}-assessment-type">${assessmentOptions}</select>
+                                    <label for="week-${weekNumber}-ripiag-activity" style="margin-top: var(--space-4);">Assessment Literacy Activity (RIPIAG)</label>
+                                    <select id="week-${weekNumber}-ripiag-activity" name="week-${weekNumber}-ripiag-activity">${ripiagOptions}</select>
+                                    <textarea id="week-${weekNumber}-ripiag-note" name="week-${weekNumber}-ripiag-note" class="week-card-textarea evidence-note-textarea" placeholder="Evidence note (optional)...">${escapeHtml(data[`week-${weekNumber}-ripiag-note`] || '')}</textarea>
+                                    <p class="staff-notes-caption">Staff evidence only. Not included in the week HTML export.</p>
                                     <ul class="checklist" style="margin-top: var(--space-4);">
                                         <li>
                                             <label><input type="checkbox" name="week-${weekNumber}-wil" ${data[`week-${weekNumber}-wil`] ? 'checked' : ''}> Work Informed Learning (WIL)</label>
@@ -2397,6 +2431,17 @@
                         if (assessmentTypeSelect) {
                             assessmentTypeSelect.value = data[`${weekPrefix}assessment-type`] || 'none';
                         }
+
+                        // RIPIAG activity + evidence note, and the student milestone. Saves from
+                        // before these fields existed have no keys, so they default to none/empty.
+                        const ripiagActivitySelect = document.getElementById(`${weekPrefix}ripiag-activity`);
+                        if (ripiagActivitySelect) {
+                            ripiagActivitySelect.value = normaliseRipiagActivity(data[`${weekPrefix}ripiag-activity`]);
+                        }
+                        const ripiagNoteField = document.getElementById(`${weekPrefix}ripiag-note`);
+                        if (ripiagNoteField) ripiagNoteField.value = data[`${weekPrefix}ripiag-note`] || '';
+                        const milestoneInput = document.getElementById(`${weekPrefix}milestone`);
+                        if (milestoneInput) milestoneInput.value = data[`${weekPrefix}milestone`] || '';
 
                         // Contact Days checkboxes
                         WEEKDAY_DEFS.forEach(([code]) => {
